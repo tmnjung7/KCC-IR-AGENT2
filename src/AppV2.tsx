@@ -116,6 +116,13 @@ interface V2Message {
   timestamp: Date;
 }
 
+// IR 홈페이지(kccir.co.kr)가 iframe으로 띄울 때 붙이는 주소 옵션
+//   ?embed=1 : 오리지널/개선판 전환 버튼을 숨기고, 좁은 팝업에서도 KOR/ENG 버튼을 보여 준다
+//   ?lang=en : 영문 답변 모드로 시작
+const URL_PARAMS = new URLSearchParams(window.location.search);
+const IS_EMBED = URL_PARAMS.get('embed') === '1';
+const START_IN_ENGLISH = URL_PARAMS.get('lang') === 'en';
+
 const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 // ── 답변 카드 하위 컴포넌트 ─────────────────────────────────────────────────
@@ -182,7 +189,7 @@ export default function AppV2() {
   const [news, setNews] = useState<NewsItemData[]>([]);
   const [feedTab, setFeedTab] = useState<'news' | 'dart'>('news');
   const [tier, setTier] = useState<ModelTier>('flash'); // 오리지널과 동일 (상세 답변 = FLASH)
-  const [isEnglishMode, setIsEnglishMode] = useState(false);
+  const [isEnglishMode, setIsEnglishMode] = useState(START_IN_ENGLISH);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showNotice, setShowNotice] = useState(() => {
     try { return !localStorage.getItem('kcc_v2_notice_seen'); } catch { return false; }
@@ -374,7 +381,7 @@ export default function AppV2() {
             <p className="hidden lg:block text-[11px] text-zinc-500">DART 공시 데이터 기반 AI 투자자 소통 서비스</p>
           </div>
           <nav className="hidden xl:flex items-center gap-1 ml-4">
-            <a href="https://kccworld.irpage.co.kr/" target="_blank" rel="noopener noreferrer"
+            <a href="https://kccir.co.kr/" target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-[12px] font-semibold text-zinc-600 hover:text-[#253983] hover:bg-[#F4F6FA] rounded-lg px-2.5 py-1.5 transition-colors">
               <Globe size={13} /> IR 홈페이지
             </a>
@@ -382,7 +389,7 @@ export default function AppV2() {
               className="flex items-center gap-1.5 text-[12px] font-semibold text-zinc-600 hover:text-[#253983] hover:bg-[#F4F6FA] rounded-lg px-2.5 py-1.5 transition-colors">
               <Mail size={13} /> IR 문의
             </a>
-            <a href="https://kccworld.irpage.co.kr/ermt01/meeting" target="_blank" rel="noopener noreferrer"
+            <a href="https://kccir.co.kr/ir#comm-meeting" target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-[12px] font-semibold text-zinc-600 hover:text-[#253983] hover:bg-[#F4F6FA] rounded-lg px-2.5 py-1.5 transition-colors">
               <CalendarDays size={13} /> IR 미팅 예약
             </a>
@@ -406,13 +413,13 @@ export default function AppV2() {
               FLASH
             </button>
           </div>
-          <div className="hidden sm:flex items-center bg-zinc-100 p-1 rounded-full text-[11px] font-bold">
+          <div className={cn(IS_EMBED ? 'flex' : 'hidden sm:flex', 'items-center bg-zinc-100 p-1 rounded-full text-[11px] font-bold')}>
             <button onClick={() => setIsEnglishMode(false)}
               className={cn('px-2.5 py-1.5 rounded-full', !isEnglishMode ? 'bg-white text-[#253983] shadow-sm' : 'text-zinc-400')}>KOR</button>
             <button onClick={() => setIsEnglishMode(true)}
               className={cn('px-2.5 py-1.5 rounded-full', isEnglishMode ? 'bg-[#253983] text-white shadow-sm' : 'text-zinc-400')}>ENG</button>
           </div>
-          <VersionSwitch />
+          {!IS_EMBED && <VersionSwitch />}
         </div>
       </header>
 

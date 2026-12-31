@@ -57,7 +57,8 @@ export const fetchCSVData = async (url: string): Promise<any[]> => {
     const response = await fetch(url, { signal: controller.signal });
     clearTimeout(timeoutId);
     if (!response.ok) throw new Error('Failed to fetch CSV');
-    const csvText = await response.text();
+    // 줄바꿈(\r\n, \n)이 섞인 파일은 파서가 수백 행을 한 행으로 합쳐 읽으므로 먼저 통일한다.
+    const csvText = (await response.text()).replace(/\r\n?/g, '\n');
     
     return new Promise((resolve, reject) => {
       Papa.parse(csvText, {
