@@ -99,13 +99,6 @@ export default function App() {
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [showPasswordPrompt, setShowPasswordPrompt] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
-  const [adminPassword, setAdminPassword] = useState(() => {
-    try {
-      return localStorage.getItem('kcc_admin_password') || '0815';
-    } catch (e) {
-      return '0815';
-    }
-  });
   const [faqAnswers, setFaqAnswers] = useState<FAQItem[]>(DEFAULT_FAQ_ANSWERS);
 
   useEffect(() => {
@@ -158,7 +151,7 @@ export default function App() {
   const [dartError, setDartError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'chat' | 'dashboard'>('chat');
   const [showSaveToast, setShowSaveToast] = useState(false);
-  const [passwordError, setPasswordError] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
   // 화면 폭의 약 38% (500~800px)로 시작해 어떤 모니터에서도 균형 유지, 드래그로 조절 가능
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     if (typeof window === 'undefined') return 640;
@@ -339,9 +332,10 @@ export default function App() {
     }
   };
 
+  // 예전 버전이 브라우저에 저장해 둔 비밀번호 삭제
   useEffect(() => {
-    localStorage.setItem('kcc_admin_password', adminPassword);
-  }, [adminPassword]);
+    try { localStorage.removeItem('kcc_admin_password'); } catch { /* 무시 */ }
+  }, []);
 
   const handleAdminToggle = () => {
     if (isAdminMode) {
@@ -349,20 +343,29 @@ export default function App() {
     } else {
       setShowPasswordPrompt(true);
       setPasswordInput('');
-      setPasswordError(false);
+      setPasswordError('');
     }
   };
 
-  const handlePasswordSubmit = () => {
-    if (passwordInput === '0815' || passwordInput === adminPassword) {
+  // 비밀번호는 서버(ADMIN_TOKEN)에서만 확인한다
+  const handlePasswordSubmit = async () => {
+    if (!passwordInput) return;
+    let errorMessage = '';
+    try {
+      const res = await fetch('/api/admin-check', { method: 'POST', headers: { 'x-admin-token': encodeURIComponent(passwordInput) } });
+      if (!res.ok) errorMessage = (await res.json().catch(() => null))?.error || '비밀번호를 확인하지 못했습니다.';
+    } catch {
+      errorMessage = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    }
+    if (!errorMessage) {
       setIsAdminMode(true);
       setShowPasswordPrompt(false);
       // 관리자 인증 토큰 저장 → 채팅 요청 제한 우회 (탭 닫으면 소멸)
-      try { sessionStorage.setItem('kcc_admin_token', passwordInput); } catch { /* 무시 */ }
+      try { sessionStorage.setItem('kcc_admin_token', encodeURIComponent(passwordInput)); } catch { /* 무시 */ }
       setPasswordInput('');
-      setPasswordError(false);
+      setPasswordError('');
     } else {
-      setPasswordError(true);
+      setPasswordError(errorMessage);
       setPasswordInput('');
     }
   };
@@ -593,24 +596,6 @@ export default function App() {
                     </div>
                   </div>
                 ))}
-              </div>
-            </div>
-            <div className="px-2 py-6 border-t border-white/5">
-              <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-[0.2em] mb-4">Admin Security</h2>
-              <div className="space-y-2">
-                <label className="text-[11px] text-zinc-400 flex items-center gap-2">
-                  Change Password (4 digits)
-                </label>
-                <input
-                  type="password"
-                  maxLength={4}
-                  value={adminPassword}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/[^0-9]/g, '');
-                    if (val.length <= 4) setAdminPassword(val);
-                  }}
-                  className="w-full bg-zinc-800/50 border border-white/10 rounded-md px-3 py-2 text-xs focus:outline-none tracking-[0.5em]"
-                />
               </div>
             </div>
             <div className="px-2 py-6 border-t border-white/5">
@@ -1122,27 +1107,25 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-xl font-bold text-kcc-navy">관리자 인증</h3>
-                  <p className="text-sm text-zinc-500">비밀번호 4자리를 입력해 주세요.</p>
+                  <p className="text-sm text-zinc-500">비밀번호를 입력해 주세요.</p>
                 </div>
                 <div className="pt-4">
                   <input
                     type="password"
                     autoFocus
-                    maxLength={4}
                     value={passwordInput}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/[^0-9]/g, '');
-                      if (val.length <= 4) setPasswordInput(val);
-                      if (passwordError) setPasswordError(false);
+                      setPasswordInput(e.target.value);
+                      if (passwordError) setPasswordError('');
                     }}
                     onKeyDown={(e) => e.key === 'Enter' && handlePasswordSubmit()}
                     className={cn(
-                      "w-full text-center text-3xl tracking-[1em] font-bold py-4 border-b-2 outline-none transition-colors",
+                      "w-full text-center text-2xl tracking-[0.2em] font-bold py-4 border-b-2 outline-none transition-colors",
                       passwordError ? "border-red-500 text-red-500" : "border-kcc-navy/20 focus:border-kcc-sky"
                     )}
                   />
                   {passwordError && (
-                    <p className="text-xs text-red-500 mt-2 font-medium">비밀번호가 일치하지 않습니다.</p>
+                    <p className="text-xs text-red-500 mt-2 font-medium">{passwordError}</p>
                   )}
                 </div>
                 <div className="flex gap-3 pt-6">
