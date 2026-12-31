@@ -145,7 +145,7 @@ export function classifySources(groundingMetadata: any): { sources: ClassifiedSo
 
     let level: SourceLevel = 'news';
     if (lower.includes('dart.fss.or.kr') || lower.includes('opendart')) level = 'dart';
-    else if (lower.includes('kccworld') || lower.includes('irpage.co.kr')) level = 'kcc';
+    else if (lower.includes('kccworld') || lower.includes('kccir.co.kr') || lower.includes('irpage.co.kr')) level = 'kcc';
 
     sources.push({ level, title: chunk.web.title || host, url: uri, host });
   }
