@@ -17,7 +17,7 @@ import {
   Search, Loader2, Settings, Globe, Mail, CalendarDays, Newspaper, Activity,
   BarChart3, TrendingUp, Landmark, ChevronRight, ChevronDown, ChevronUp,
   AlertCircle, MessageCircleQuestion, X, PieChart, Coins, Factory, Rocket,
-  Globe2, FileText, Sparkles
+  Globe2, FileText
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
@@ -28,7 +28,7 @@ import {
 } from 'recharts';
 import { fetchAllCSVFromRepo, searchContext, fetchDartData, DartSummary } from './services/dataService';
 import {
-  getAIResponse, fetchProviderAvailability, Provider, ModelTier, ProviderAvailability,
+  getAIResponse, ModelTier,
   classifySources, ClassifiedSource
 } from './services/llm';
 import defaultFaqData from './data/faq.json';
@@ -181,8 +181,6 @@ export default function AppV2() {
   const [quote, setQuote] = useState<QuoteData | null>(null);
   const [news, setNews] = useState<NewsItemData[]>([]);
   const [feedTab, setFeedTab] = useState<'news' | 'dart'>('news');
-  const [provider, setProvider] = useState<Provider>('gemini');
-  const [providerAvail, setProviderAvail] = useState<ProviderAvailability>({ gemini: true, claude: false, dart: false });
   const [tier, setTier] = useState<ModelTier>('flash'); // 오리지널과 동일 (상세 답변 = FLASH)
   const [isEnglishMode, setIsEnglishMode] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -233,11 +231,6 @@ export default function AppV2() {
       setIsDataLoading(false);
     })();
 
-    fetchProviderAvailability().then(a => {
-      setProviderAvail(a);
-      if (!a.claude) setProvider('gemini');
-    });
-
     const loadQuote = () => fetch('/api/quote').then(r => r.ok ? r.json() : null)
       .then(d => { if (d?.price) setQuote(d); }).catch(() => {});
     loadQuote();
@@ -284,7 +277,7 @@ export default function AppV2() {
       const context = searchContext(allFileData, question);
       let chunkCount = 0;
       const responseData = await getAIResponse(
-        question, context, provider, tier, isEnglishMode,
+        question, context, tier, isEnglishMode,
         (chunk: string) => {
           chunkCount++;
           if (chunkCount === 1) setIsLoading(false);
@@ -413,15 +406,6 @@ export default function AppV2() {
               FLASH
             </button>
           </div>
-          {providerAvail.claude && (
-            <div className="hidden md:flex items-center bg-zinc-100 p-1 rounded-full text-[11px] font-bold">
-              <button onClick={() => setProvider('gemini')}
-                className={cn('px-2.5 py-1.5 rounded-full', provider === 'gemini' ? 'bg-white text-[#1a73e8] shadow-sm' : 'text-zinc-400')}>Gemini</button>
-              <button onClick={() => setProvider('claude')}
-                className={cn('flex items-center gap-1 px-2.5 py-1.5 rounded-full', provider === 'claude' ? 'bg-[#CC7C5E] text-white shadow-sm' : 'text-zinc-400')}>
-                <Sparkles size={10} />Claude</button>
-            </div>
-          )}
           <div className="hidden sm:flex items-center bg-zinc-100 p-1 rounded-full text-[11px] font-bold">
             <button onClick={() => setIsEnglishMode(false)}
               className={cn('px-2.5 py-1.5 rounded-full', !isEnglishMode ? 'bg-white text-[#253983] shadow-sm' : 'text-zinc-400')}>KOR</button>

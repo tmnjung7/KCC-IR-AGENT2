@@ -27,7 +27,8 @@ Gemini 또는 Claude 모델로 답변을 생성합니다.
 | 변수 | 필수 | 설명 |
 |------|------|------|
 | `GEMINI_API_KEY` | 택1 | Gemini API 키 |
-| `ANTHROPIC_API_KEY` | 택1 | Claude API 키 (설정 시 UI에 전환 토글 표시) |
+| `ANTHROPIC_API_KEY` | 택1 | Claude API 키 (`AI_PROVIDER=claude`일 때만 사용) |
+| `AI_PROVIDER` | 선택 | `claude`면 Claude Haiku 5.5로 답변. 비우면 Gemini. Claude가 실패하면 Gemini가 대신 답변 |
 | `DART_API_KEY` | 권장 | DART Open API 인증키. 미설정 시 GitHub CSV만 사용 |
 | `DART_CORP_CODE` | 선택 | DART 고유번호 8자리 (미설정 시 종목코드로 자동 조회) |
 | `DART_STOCK_CODE` | 선택 | 종목코드 (기본 002380 = KCC) |
