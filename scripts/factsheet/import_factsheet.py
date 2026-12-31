@@ -11,6 +11,7 @@ pdftotext(poppler)로 표를 읽어 합계를 검산한 뒤, 저장소의 CSV 3�
 표준 라이브러리만 사용한다. AI는 쓰지 않는다.
 """
 import argparse, csv, io, re, statistics, subprocess, sys
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -131,6 +132,12 @@ def verify(income, balance, segment, latest):
     return checked
 
 
+def percent(part, whole):
+    """소수 첫째 자리까지 사사오입"""
+    v = Decimal(part) * 100 / Decimal(whole)
+    return float(v.quantize(Decimal('0.1'), ROUND_HALF_UP))
+
+
 def period(col):
     """'3Q26' → (2026, 3), 'FY2025' → (2025, None)"""
     return (int(col[2:]), None) if col.startswith('FY') else (2000 + int(col[2:]), int(col[0]))
@@ -149,17 +156,22 @@ class Sheet:
         reader = csv.DictReader(io.StringIO(self.text.lstrip('\ufeff'), newline=''))
         self.fields = reader.fieldnames
         self.rows = list(reader)
-        self.added, self.differs, self.matched = [], [], 0
+        self.added, self.differs, self.matched, self.edited = [], [], 0, False
+
+    def to_csv(self, rows):
+        out = io.StringIO()
+        csv.DictWriter(out, self.fields, lineterminator='\n').writerows(rows)
+        return out.getvalue()
 
     def save(self, latest):
-        if not self.added:
+        if not self.added and not self.edited:
             return
         # 챗봇은 앞쪽 행을 먼저 찾으므로 최신 분기를 제목 줄 바로 아래에 끼워 넣는다. 기존 줄은 건드리지 않는다.
-        out = io.StringIO()
-        w = csv.DictWriter(out, self.fields, lineterminator='\n')
-        w.writerows(sorted(self.added, key=lambda r: r['기준일'], reverse=True))
         header, rest = self.text.split('\n', 1)
-        self.path.write_bytes((header + '\n' + out.getvalue() + rest).encode('utf-8'))
+        new = self.to_csv(sorted(self.added, key=lambda r: r['기준일'], reverse=True))
+        self.path.write_bytes((header + '\n' + new + rest).encode('utf-8'))
+        if not latest:
+            return
         name = re.sub(r"-(?:\dQ\d\d|'?\d\d년?)\)", f'-{latest})', self.path.name)
         if name != self.path.name:
             self.path = self.path.rename(self.path.with_name(name))
@@ -186,6 +198,24 @@ class Sheet:
 
 
 class SegmentSheet(Sheet):
+    def newest(self):
+        y, q = max((r['연도'], r['분기']) for r in self.rows if r['분기'].startswith('Q'))
+        return int(y), int(q[1:])
+
+    def upsert(self, new):
+        """사람이 올린 값: 있으면 고치고 없으면 추가한다. 이전 값을 돌려준다."""
+        for n, r in enumerate(self.rows):
+            if r['기준일'] == new['기준일'] and r['분기'] == new['분기'] and self.item(r) == self.item(new):
+                old = r['수치']
+                if float(old) == float(new['수치']):
+                    return new['수치']
+                lines = self.text.split('\n')
+                lines[n + 1] = self.to_csv([new]).rstrip('\n')
+                self.text, self.rows[n], self.edited = '\n'.join(lines), new, True
+                return old
+        self.added.append(new)
+        return None
+
     def item(self, r):
         return (r['사업부'], r['상세항목'])
 
@@ -245,13 +275,27 @@ def update_statement(sheet, table, items, names, is_income, skip=frozenset()):
             sheet.apply(lambda r: r['기준일'] == date and r['분기'] == code, base, new, value, make, siblings=twins)
 
 
+def segment_row(sheet, y, q, seg, account, item, v, source):
+    date, code = f'{y}-{MONTH_END[q or 4]}', f'Q{q}' if q else 'YTD'
+    spoken = f'{y}년 {q}분기' if q else f'{y}년 연간'
+    unit = '%' if item.endswith('(%)') else '백만원'
+    extra = synonyms(sheet, lambda r: r['사업부'] == seg and r['상세항목'] == item, {'사업부', '부문정보', seg, item, unit})
+    return {
+        '기준일': date, '연도': str(y), '분기': code, '기간표준': f'{y} {code}', '사업부': seg, '재무계정': account,
+        '상세항목': item, '수치': str(v), '단위': unit, 'search_tag': f'{y}{code}|{seg}|{account}|{item}|{unit}',
+        'search_text': ' | '.join([f'{y} {code}', f'{y}년 {code}', spoken, f'{date} 기준 {seg} {item}', '사업부', '부문정보',
+                                   seg, item, *dict.fromkeys(extra), unit]),
+        'fact_text': f"{spoken} 사업부 부문정보 기준 {seg}의 {item.replace('(%)', '')}은 {v}{unit}이며 기준일은 {date}입니다. 출처: {source}",
+        '수치표시': str(v),
+    }
+
+
 def update_segments(sheet, table, income):
     cols, starred, rows, note = table
     for col in cols:
         y, q = period(col)
         date = f'{y}-{MONTH_END[q or 4]}'
         code = f'Q{q}' if q else 'YTD'
-        spoken = f'{y}년 {q}분기' if q else f'{y}년 연간'
         facts = []
         for seg in ['전사(공통)', *SEGMENTS]:
             whole = seg == '전사(공통)'
@@ -263,25 +307,15 @@ def update_segments(sheet, table, income):
         if col in income[0] and y >= 2026:  # 당기순이익은 기존 자료도 2026년부터 전사 기준으로만 있다
             net = income[2]['당기순손익'][col]
             facts.append(('전사(공통)', '당기순이익', '당기순이익', net))
-            facts.append(('전사(공통)', '당기순이익', '당기순이익률(%)', round(net / rows['매출액계'][col] * 100, 1)))
+            facts.append(('전사(공통)', '당기순이익', '당기순이익률(%)', percent(net, rows['매출액계'][col])))
         for seg, account, item, value in facts:
             unit = '%' if item.endswith('(%)') else '백만원'
 
-            def make(v, seg=seg, account=account, item=item, unit=unit):
-                extra = synonyms(sheet, lambda r: r['사업부'] == seg and r['상세항목'] == item,
-                                 {'사업부', '부문정보', seg, item, unit})
+            def make(v, seg=seg, account=account, item=item):
                 star = f' ({note})' if col in starred and note else ''
                 if account == '당기순이익' and star:
                     star = ' (당기순이익은 중단영업손익을 포함한 값)'
-                return {
-                    '기준일': date, '연도': str(y), '분기': code, '기간표준': f'{y} {code}', '사업부': seg, '재무계정': account,
-                    '상세항목': item, '수치': str(v), '단위': unit, 'search_tag': f'{y}{code}|{seg}|{account}|{item}|{unit}',
-                    'search_text': ' | '.join([f'{y} {code}', f'{y}년 {code}', spoken, f'{date} 기준 {seg} {item}', '사업부',
-                                               '부문정보', seg, item, *dict.fromkeys(extra), unit]),
-                    'fact_text': f"{spoken} 사업부 부문정보 기준 {seg}의 {item.replace('(%)', '')}은 {v}{unit}이며 "
-                                 f'기준일은 {date}입니다. 출처: KCC 팩트시트{star}',
-                    '수치표시': str(v),
-                }
+                return segment_row(sheet, y, q, seg, account, item, v, f'KCC 팩트시트{star}')
 
             sheet.apply(lambda r: r['기준일'] == date and r['분기'] == code, (seg, item), (seg, item), value, make,
                         tolerance=0.06 if unit == '%' else 1.0)
