@@ -85,9 +85,20 @@
   margin-bottom: 0.25rem;
 }
 
+/* 모바일: 표 글자와 여백을 줄여 더 많은 열이 보이게 한다 */
+@media (width < 64rem) {
+  .markdown-body { overflow-wrap: break-word; }
+  .markdown-body table { font-size: 0.78rem; -webkit-overflow-scrolling: touch; }
+  .markdown-body th, .markdown-body td { padding: 7px 9px; }
+  .markdown-body ul, .markdown-body ol { margin-left: 1.1rem; }
+}
+
 body {
   @apply font-sans antialiased;
 }
+
+.scrollbar-hide { scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
