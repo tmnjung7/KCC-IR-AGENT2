@@ -5,6 +5,8 @@
  * 기존 searchContext 는 재무지표 행을 항상 우선하므로, 질문의 낱말에 잘 맞는 표의 행과 문서 조각을
  * 따로 골라 앞에 붙인다. 전체 길이는 그대로(40,000자)라 답변 비용이 늘지 않는다.
  */
+import { keyMetrics } from './keyMetrics';
+
 export interface SiteDoc { kind: string; title: string; date: string; url: string; lang: string; chunks: { page: number; text: string }[] }
 export interface SiteContent {
   docs: SiteDoc[];
@@ -137,10 +139,13 @@ function take(ranked: { e: Entry; score: number }[], max: number, floor: number)
   return out;
 }
 
-/** 기존 검색 결과(base) 앞에 질문에 잘 맞는 행과 홈페이지 자료를 붙인다. */
+/** 기존 검색 결과(base) 앞에 핵심 재무지표 표, 질문에 잘 맞는 행, 홈페이지 자료를 붙인다. */
 export function withSiteContext(base: string, files: DataFile[], site: SiteContent | null, query: string): string {
   const q = [...new Set(tokens(query, true))];
-  if (q.length === 0) return base;
+  const metrics = keyMetrics(files);
+  const join = (...list: string[]) => list.filter(Boolean).join('\n\n');
+  const rest = (front: string) => base.slice(0, Math.max(0, MAX_CONTEXT - front.length - 2));
+  if (q.length === 0) return join(metrics, rest(metrics));
   const parts: string[] = [];
   const rows = take(rank(rowEntries(files), q), MAX_ROWS, 0.6);
   if (rows.length) parts.push(`### 질문과 가장 가까운 수치 (우선 확인) ###\n${rows.join('\n')}`);
@@ -152,8 +157,9 @@ export function withSiteContext(base: string, files: DataFile[], site: SiteConte
     const links = fileLinks(site, query, q);
     if (links) parts.push(`### 홈페이지 자료 링크 (자료를 찾는 질문이면 안내) ###\n${links}`);
   }
-  if (!parts.length) return base;
-  const front = parts.join('\n\n');
+  // 맞는 자료가 없으면 base 의 '찾을 수 없습니다' 문구를 남겨 서버가 웹 검색을 쓰게 한다
+  if (!parts.length) return join(metrics, rest(metrics));
+  const front = join(metrics, ...parts);
   if (base.includes('질문과 관련된 데이터를 찾을 수 없습니다')) return front;
-  return `${front}\n\n${base.slice(0, Math.max(0, MAX_CONTEXT - front.length - 2))}`;
+  return join(front, rest(front));
 }

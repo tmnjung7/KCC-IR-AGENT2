@@ -31,6 +31,7 @@ import {
   Tooltip as RechartsTooltip
 } from 'recharts';
 import { fetchAllCSVFromRepo, searchContext, fetchDartData, DartSummary, IRData } from './services/dataService';
+import { keyMetrics } from './services/keyMetrics';
 import { getAIResponse, fetchProviderAvailability, modelDisplayName, Provider, ModelTier } from './services/llm';
 import defaultFaqData from './data/faq.json';
 import { clsx, type ClassValue } from 'clsx';
@@ -401,7 +402,7 @@ export default function App() {
     let chunkCount = 0;
 
     try {
-      const context = searchContext(allFileData, input);
+      const context = [keyMetrics(allFileData), searchContext(allFileData, input)].filter(Boolean).join('\n\n');
 
       const responseData = await getAIResponse(
         input,
