@@ -453,19 +453,26 @@ export async function fetchDartDataset(options?: { force?: boolean }): Promise<D
       for (const row of q.list) {
         const account = String(row.account_nm || "").trim();
         const isIncome = String(row.sj_div || "") === "IS" || String(row.sj_nm || "").includes("손익");
-        // 손익 항목은 DART가 3개월 금액(thstrm_amount)과 누적 금액(thstrm_add_amount)을 따로 준다
-        const amounts: [string, any][] = isIncome
-          ? [[reprt === REPRT.Q1 ? "1분기" : reprt === REPRT.HALF ? "2분기(3개월)" : "3분기(3개월)", row.thstrm_amount], ["누적", row.thstrm_add_amount]]
-          : [["분기말", row.thstrm_amount]];
-        for (const [basis, amount] of amounts) {
-          const millions = toMillions(amount);
+        // 손익은 3개월 금액(thstrm_amount)과 누적 금액(thstrm_add_amount)이 따로 온다.
+        // 홈페이지 메인이 '매출액' 행을 누적 실적으로 표시하므로 누적을 먼저, 3개월은 항목명으로 구분해 넣는다.
+        const quarterLabel = reprt === REPRT.Q1 ? "1분기" : reprt === REPRT.HALF ? "2분기" : "3분기";
+        const cumulative = toMillions(row.thstrm_add_amount);
+        const amounts: [string, string, number | null][] = !isIncome
+          ? [[account, `${quarterLabel} 말`, toMillions(row.thstrm_amount)]]
+          : reprt === REPRT.Q1
+            ? [[account, "1분기", toMillions(row.thstrm_amount)]]
+            : [
+                [account, `${quarterLabel} 누적`, cumulative],
+                [`${account}(3개월)`, `${quarterLabel} 3개월`, toMillions(row.thstrm_amount)],
+              ];
+        for (const [item, basis, millions] of amounts) {
           if (millions === null) continue;
           quarterRows.push([
             String(quarterYear),
-            `${REPRT_NAME[reprt]} ${basis}`,
+            REPRT_NAME[reprt],
             row.sj_nm || "",
             row.fs_nm || "",
-            account,
+            item,
             String(millions),
             "백만원",
             `${quarterYear}년 ${basis} ${row.fs_nm || ""} 기준 ${account}은(는) ${millions.toLocaleString()}백만원입니다. (출처: DART ${quarterYear}년 ${REPRT_NAME[reprt]})`,
