@@ -7,7 +7,7 @@ import "dotenv/config";
 import { streamChat, availableProviders, type ChatRequest } from "./api/_lib/llm.js";
 import { fetchDartDataset, DartError } from "./api/_lib/dart.js";
 import { fetchNews, fetchQuote } from "./api/_lib/market.js";
-import { checkRateLimit } from "./api/_lib/ratelimit.js";
+import { checkRateLimit, checkAdminLogin } from "./api/_lib/ratelimit.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -128,6 +128,12 @@ async function startServer() {
       console.error("[FAQ Save Error]:", error);
       res.status(500).json({ error: "Failed to save FAQ" });
     }
+  });
+
+  // ── 관리자 비밀번호 확인 ─────────────────────────────────────────────────
+  app.post("/api/admin-check", (req, res) => {
+    const result = checkAdminLogin(req);
+    res.status(result.status).json(result.ok ? { ok: true } : { error: result.message });
   });
 
   // ── 채팅 (Gemini / Claude 공용 SSE 스트림) ───────────────────────────────
