@@ -121,7 +121,8 @@ interface V2Message {
 //   ?embed=1 : 오리지널/개선판 전환 버튼을 숨기고, 좁은 팝업에서도 KOR/ENG 버튼을 보여 준다
 //   ?lang=en : 영문 답변 모드로 시작
 const URL_PARAMS = new URLSearchParams(window.location.search);
-const IS_EMBED = URL_PARAMS.get('embed') === '1';
+// 홈페이지 팝업(iframe) 안에서 열리면 머리글을 줄인다
+const IS_EMBED = URL_PARAMS.get('embed') === '1' || window.self !== window.top;
 const START_IN_ENGLISH = URL_PARAMS.get('lang') === 'en';
 
 const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -157,13 +158,13 @@ const CollapsibleBody = ({ content }: { content: string }) => {
   const [open, setOpen] = useState(!isLong);
   return (
     <div>
-      <div className={cn('markdown-body relative', !open && 'max-h-[150px] overflow-hidden')}>
+      <div className={cn('markdown-body relative', !open && 'max-h-[260px] lg:max-h-[150px] overflow-hidden')}>
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
         {!open && <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-white to-transparent" />}
       </div>
       {isLong && (
         <button onClick={() => setOpen(o => !o)}
-          className="mt-1 text-[12px] font-bold text-[#0B57D0] flex items-center gap-0.5 hover:underline">
+          className="mt-1 min-h-10 lg:min-h-0 text-[13px] lg:text-[12px] font-bold text-[#0B57D0] flex items-center gap-0.5 hover:underline">
           {open ? <>접기 <ChevronUp size={12} /></> : <>자세히 보기 <ChevronDown size={12} /></>}
         </button>
       )}
@@ -205,6 +206,7 @@ export default function AppV2() {
   const isStreamingRef = useRef(false);
 
   useEffect(() => {
+    if (messages.length < 2) return; // 첫 화면은 인사말부터 보이게 둔다
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, isLoading]);
 
@@ -372,10 +374,21 @@ export default function AppV2() {
 
   // ── 렌더링 ──────────────────────────────────────────────────────────────
   return (
-    <div className="flex flex-col h-screen bg-[#F4F6FA] text-[#1F2937] font-sans overflow-hidden">
+    <div className="flex flex-col h-dvh bg-[#F4F6FA] text-[#1F2937] font-sans overflow-hidden">
       {/* 헤더 */}
-      <header className="bg-white border-b border-[#E5E7EB] flex items-center justify-between px-4 lg:px-6 h-14 lg:h-[72px] shrink-0 gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className={cn('bg-white border-b border-[#E5E7EB] flex items-center justify-between px-4 lg:px-6 lg:h-[72px] shrink-0 gap-2', IS_EMBED ? 'h-11' : 'h-14')}>
+        {/* 팝업 안에서는 팝업 제목과 겹치므로 로고 대신 주가를 보여 준다 */}
+        {IS_EMBED && (
+          <div className="lg:hidden text-[12px] min-w-0 truncate" style={{ color: CI.navy }}>
+            {quote ? (
+              <>
+                <b>{quote.name} {quote.price.toLocaleString()}원</b>{' '}
+                <span className={quote.change >= 0 ? 'text-[#D93025]' : 'text-[#0B57D0]'}>{quote.change >= 0 ? '▲' : '▼'}{Math.abs(quote.change).toLocaleString()} ({quote.changePct >= 0 ? '+' : ''}{quote.changePct}%)</span>
+              </>
+            ) : <b>KCC IR:ON</b>}
+          </div>
+        )}
+        <div className={cn('items-center gap-3 min-w-0', IS_EMBED ? 'hidden lg:flex' : 'flex')}>
           <img src="/kcc-logo.png" alt="KCC" className="h-8 lg:h-10 w-auto shrink-0 select-none" draggable={false} />
           <div className="min-w-0">
             <h1 className="text-[17px] lg:text-[21px] font-extrabold tracking-tight leading-tight whitespace-nowrap" style={{ color: CI.navy }}>
@@ -416,13 +429,13 @@ export default function AppV2() {
               FLASH
             </button>
           </div>
-          <div className={cn(IS_EMBED ? 'flex' : 'hidden sm:flex', 'items-center bg-zinc-100 p-1 rounded-full text-[11px] font-bold')}>
+          <div className={cn('flex items-center shrink-0 bg-zinc-100 p-1 rounded-full text-[11px] font-bold')}>
             <button onClick={() => setIsEnglishMode(false)}
               className={cn('px-2.5 py-1.5 rounded-full', !isEnglishMode ? 'bg-white text-[#253983] shadow-sm' : 'text-zinc-400')}>KOR</button>
             <button onClick={() => setIsEnglishMode(true)}
               className={cn('px-2.5 py-1.5 rounded-full', isEnglishMode ? 'bg-[#253983] text-white shadow-sm' : 'text-zinc-400')}>ENG</button>
           </div>
-          {!IS_EMBED && <VersionSwitch />}
+          {!IS_EMBED && <div className="hidden sm:block"><VersionSwitch /></div>}
         </div>
       </header>
 
@@ -430,7 +443,7 @@ export default function AppV2() {
         {/* ── 채팅 영역 ── */}
         <section className="flex-1 flex flex-col min-w-0 bg-white lg:border-r border-[#E5E7EB]">
           {/* 모바일 주가 1줄 바 */}
-          {quote && (
+          {quote && !IS_EMBED && (
             <div className="lg:hidden flex items-center justify-between text-[12px] px-4 py-2 text-white" style={{ background: CI.navy }}>
               <span className="font-bold">{quote.name} {quote.code}</span>
               <span>
@@ -440,12 +453,12 @@ export default function AppV2() {
             </div>
           )}
 
-          <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 lg:px-6 py-5 space-y-5 scroll-smooth">
+          <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain px-3 lg:px-6 py-4 lg:py-5 space-y-4 lg:space-y-5 scroll-smooth">
             {messages.map(msg => (
               <motion.div key={msg.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
                 className={cn('flex gap-3', msg.role === 'user' ? 'justify-end' : '')}>
                 {msg.role === 'assistant' && (
-                  <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white font-black italic text-[10px]"
+                  <div className="hidden sm:flex w-9 h-9 rounded-full items-center justify-center shrink-0 text-white font-black italic text-[10px]"
                     style={{ background: CI.navy }}>KCC</div>
                 )}
                 <div className={cn('min-w-0', msg.role === 'assistant' && 'flex-1 max-w-[720px]')}>
@@ -455,13 +468,13 @@ export default function AppV2() {
                       {msg.content}
                     </div>
                   ) : msg.kind === 'welcome' ? (
-                    <div className="bg-[#F4F6FA] rounded-2xl rounded-tl-md px-4 py-4 text-[14px] leading-relaxed">
+                    <div className="bg-[#F4F6FA] rounded-2xl rounded-tl-md px-3.5 lg:px-4 py-4 text-[14px] break-keep leading-relaxed">
                       안녕하세요, <b style={{ color: CI.navy }}>KCC IR:ON</b>입니다. DART 공시와 KCC 공식 IR 자료를 바탕으로 답변드리며, 미공개 정보나 전망치는 제공하지 않습니다.
                       <br />아래 카드를 누르거나 질문을 입력해 주세요.
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3.5">
+                      <div className="grid grid-cols-2 gap-2 lg:gap-2.5 mt-3.5">
                         {START_CARDS.map(c => (
                           <button key={c.title} onClick={() => answerFaq(c.faq)}
-                            className="text-left bg-white border border-[#E5E7EB] rounded-xl px-3.5 py-3 hover:border-[#0B57D0] hover:shadow-[0_2px_10px_rgba(11,87,208,.10)] transition-all">
+                            className="flex flex-col items-start text-left bg-white border border-[#E5E7EB] rounded-xl px-3 lg:px-3.5 py-3 break-keep hover:border-[#0B57D0] hover:shadow-[0_2px_10px_rgba(11,87,208,.10)] transition-all">
                             <div className="w-8 h-8 rounded-lg bg-[#E8F0FE] text-[#0B57D0] flex items-center justify-center mb-2">{c.icon}</div>
                             <b className="block text-[13.5px]" style={{ color: CI.navy }}>{c.title}</b>
                             <span className="text-[12px] text-zinc-500">{c.desc}</span>
@@ -491,7 +504,7 @@ export default function AppV2() {
                           </div>
                           <div className="text-[11px] text-zinc-500 pl-7 flex items-center gap-1.5">
                             <span className="inline-block w-1 h-1 bg-[#0B57D0] rounded-full animate-pulse" />
-                            심층 분석 및 외부 데이터 검색으로 인해 <span className="font-bold" style={{ color: CI.navy }}>약 30초 ~ 1분</span> 정도 소요될 수 있습니다.
+                            웹 검색이 필요한 질문은 <span className="font-bold" style={{ color: CI.navy }}>30초 정도</span> 걸릴 수 있습니다.
                           </div>
                         </div>
                       ) : (
@@ -539,9 +552,9 @@ export default function AppV2() {
           </div>
 
           {/* 입력 영역 */}
-          <div className="border-t border-[#E5E7EB] bg-white px-4 lg:px-6 pt-3 pb-2">
+          <div className="border-t border-[#E5E7EB] bg-white px-3 lg:px-6 pt-2.5 lg:pt-3 pb-2">
             <div className="max-w-[860px] mx-auto">
-              <div className="flex items-end gap-2 border-[1.5px] border-[#E5E7EB] focus-within:border-[#0B57D0] focus-within:shadow-[0_0_0_3px_rgba(11,87,208,.12)] rounded-2xl px-4 py-1.5 transition-all">
+              <div className="flex items-end gap-2 border-[1.5px] border-[#E5E7EB] focus-within:border-[#0B57D0] focus-within:shadow-[0_0_0_3px_rgba(11,87,208,.12)] rounded-2xl pl-4 pr-1.5 lg:px-4 py-1 lg:py-1.5 transition-all">
                 <textarea
                   value={input}
                   onChange={e => setInput(e.target.value)}
@@ -550,24 +563,30 @@ export default function AppV2() {
                   }}
                   rows={1}
                   disabled={isStreamingRef.current && isLoading}
-                  placeholder={isEnglishMode ? 'Ask a question (Enter to send)' : '질문을 입력하세요 (Enter 전송)'}
-                  className="flex-1 resize-none outline-none text-[14px] py-2 max-h-28 bg-transparent"
+                  placeholder={isEnglishMode ? 'Ask a question' : '질문을 입력하세요'}
+                  className="flex-1 resize-none outline-none min-w-0 text-[16px] lg:text-[14px] py-2 max-h-28 bg-transparent"
                 />
-                <button onClick={handleSend} disabled={!input.trim() || isLoading}
+                <button onClick={handleSend} disabled={!input.trim() || isLoading} aria-label={isEnglishMode ? 'Send' : '보내기'}
                   className="w-10 h-10 rounded-xl text-white flex items-center justify-center disabled:opacity-40 transition-opacity shrink-0 mb-0.5"
                   style={{ background: CI.blue }}>
                   <Search size={16} />
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1.5 mt-2 justify-center">
+              {/* 모바일은 한 줄로 두고 옆으로 밀어 본다 */}
+              <div className="flex lg:flex-wrap gap-1.5 mt-2 lg:justify-center overflow-x-auto scrollbar-hide -mx-3 px-3 lg:mx-0 lg:px-0">
+                <button onClick={() => setSheetOpen(true)}
+                  className="lg:hidden shrink-0 flex items-center gap-1 text-[13px] font-semibold px-3 h-9 rounded-full text-white"
+                  style={{ background: CI.navy }}>
+                  <MessageCircleQuestion size={14} /> 자주 하는 질문
+                </button>
                 {HINT_CHIPS.map(h => (
                   <button key={h.label} onClick={() => h.faq ? answerFaq(h.faq) : sendToAI(h.label)}
-                    className="text-[12px] px-3 py-1 rounded-full border border-[#E5E7EB] bg-white text-zinc-600 hover:border-[#0B57D0] hover:text-[#0B57D0] transition-colors">
+                    className="shrink-0 whitespace-nowrap text-[13px] lg:text-[12px] px-3 h-9 lg:h-auto lg:py-1 rounded-full border border-[#E5E7EB] bg-white text-zinc-600 hover:border-[#0B57D0] hover:text-[#0B57D0] transition-colors">
                     {h.label}
                   </button>
                 ))}
               </div>
-              <p className="text-center text-[11px] text-zinc-400 mt-2 mb-1">
+              <p className="text-center text-[11px] text-zinc-400 mt-1.5 lg:mt-2 mb-0.5 lg:mb-1">
                 본 답변은 공시된 정보를 바탕으로 제공되며 투자 권유가 아닙니다.
               </p>
             </div>
@@ -750,26 +769,21 @@ export default function AppV2() {
         </aside>
       </div>
 
-      {/* 모바일 FAQ 플로팅 버튼 + 하단 시트 */}
-      <button onClick={() => setSheetOpen(true)}
-        className="lg:hidden fixed right-4 bottom-36 z-30 flex items-center gap-1.5 text-white text-[13px] font-semibold rounded-full px-4 py-2.5 shadow-xl"
-        style={{ background: CI.navy, minHeight: 44 }}>
-        <MessageCircleQuestion size={15} /> 자주 하는 질문
-      </button>
+      {/* 모바일 FAQ 하단 시트 */}
       <AnimatePresence>
         {sheetOpen && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="lg:hidden fixed inset-0 bg-black/40 z-40" onClick={() => setSheetOpen(false)} />
             <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.25 }}
-              className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-2xl max-h-[70vh] flex flex-col">
+              className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-2xl max-h-[75dvh] flex flex-col">
               <div className="flex items-center justify-between px-5 pt-4 pb-2">
                 <h3 className="text-[15px] font-extrabold" style={{ color: CI.navy }}>자주 하는 질문</h3>
                 <button onClick={() => setSheetOpen(false)} className="p-2 text-zinc-400" style={{ minWidth: 44, minHeight: 44 }}>
                   <X size={18} />
                 </button>
               </div>
-              <div className="overflow-y-auto px-4 pb-6 space-y-1.5">
+              <div className="overflow-y-auto overscroll-contain px-4 pb-6 space-y-1.5">
                 {FAQ_LIST.map(f => {
                   const meta = FAQ_META[f.question];
                   return (
