@@ -1,0 +1,63 @@
+# 챗봇 자료(CSV)를 갱신하는 PR을 만든다.
+#   매일 / 수동 실행: 홈페이지에 새로 올라온 팩트시트 PDF
+#   upload 폴더에 파일을 올렸을 때: 그 파일 (팩트시트 PDF, 부문정보 엑셀, 챗봇 자료 파일)
+# PR을 병합하면 챗봇에 바로 반영된다 (챗봇이 main의 CSV를 읽는다). 자동으로 병합하지는 않는다.
+#
+# 처음 한 번: 저장소 Settings → Actions → General → Workflow permissions 에서
+#   "Allow GitHub Actions to create and approve pull requests" 를 켠다.
+# 수동 실행: Actions 탭 → 챗봇 자료 갱신 → Run workflow (PDF 주소를 비우면 홈페이지에서 최신본을 찾는다).
+name: 챗봇 자료 갱신
+
+on:
+  schedule:
+    - cron: '30 0 * * *'  # 매일 09:30 (한국시간)
+  push:
+    branches: [main]
+    paths: ['upload/*', '!upload/README.md']
+  workflow_dispatch:
+    inputs:
+      pdf_url:
+        description: '팩트시트 PDF 주소 (비우면 홈페이지의 최신 팩트시트)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: factsheet-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PDF_URL: ${{ inputs.pdf_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 도구 설치
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils poppler-data
+          pip install -q openpyxl==3.1.5
+
+      - name: 홈페이지에서 팩트시트 받기
+        if: github.event_name != 'push'
+        run: |
+          if [ -z "$PDF_URL" ]; then
+            PDF_URL=$(python3 scripts/factsheet/find_latest.py)
+          fi
+          case "$PDF_URL" in https://*) ;; *) echo "::error::https 주소만 쓸 수 있습니다."; exit 1 ;; esac
+          curl -fsSL --proto '=https' --retry 3 --max-time 120 -o "$RUNNER_TEMP/factsheet.pdf" -- "$PDF_URL"
+          printf '출처: %s\n\n' "$PDF_URL" > "$RUNNER_TEMP/report.md"
+
+      - name: 읽기, 검산, 자료 갱신
+        run: bash scripts/factsheet/run.sh
+
+      - name: PR 만들기
+        run: bash scripts/factsheet/open_pr.sh
