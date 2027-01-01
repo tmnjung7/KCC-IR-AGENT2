@@ -290,6 +290,8 @@ export async function fetchDartDataset(options?: { force?: boolean }): Promise<D
   const thisYear = new Date().getFullYear();
   // 사업보고서는 통상 3월 말 제출 → 4월 이후에는 전년도 연간 데이터가 존재
   const latestAnnualYear = new Date().getMonth() >= 3 ? thisYear - 1 : thisYear - 2;
+  // 분기·반기보고서는 아직 사업보고서가 없는 해의 것을 찾는다. (1~3월에는 전년도 3분기보고서가 최신)
+  const quarterYear = latestAnnualYear + 1;
 
   const files: DartFile[] = [];
   const summary: DartSummary = {
@@ -322,7 +324,7 @@ export async function fetchDartDataset(options?: { force?: boolean }): Promise<D
     dartJsonOrNull("fnlttSinglAcnt.json", {
       crtfc_key: apiKey,
       corp_code: corpCode,
-      bsns_year: String(thisYear),
+      bsns_year: String(quarterYear),
       reprt_code: reprt,
     }).catch(() => null)
   );
@@ -360,7 +362,7 @@ export async function fetchDartDataset(options?: { force?: boolean }): Promise<D
     bgn_de: fmt(listBegin),
     end_de: fmt(listEnd),
     page_no: "1",
-    page_count: "30",
+    page_count: "100",
   }).catch(() => null);
 
   // ── 1) 주요계정 (연결/개별, 당기·전기·전전기 3개년이 한 번에 제공됨) ──────
@@ -449,24 +451,38 @@ export async function fetchDartDataset(options?: { force?: boolean }): Promise<D
     const q = quarterResults[qi];
     if (q?.list?.length) {
       for (const row of q.list) {
-        const millions = toMillions(row.thstrm_amount);
-        if (millions === null) continue;
         const account = String(row.account_nm || "").trim();
-        quarterRows.push([
-          String(thisYear),
-          REPRT_NAME[reprt],
-          row.sj_nm || "",
-          row.fs_nm || "",
-          account,
-          String(millions),
-          "백만원",
-          `${thisYear}년 ${REPRT_NAME[reprt]} ${row.fs_nm || ""} 기준 ${account}은(는) ${millions.toLocaleString()}백만원입니다. (누적, 출처: DART)`,
-        ]);
+        const isIncome = String(row.sj_div || "") === "IS" || String(row.sj_nm || "").includes("손익");
+        // 손익은 3개월 금액(thstrm_amount)과 누적 금액(thstrm_add_amount)이 따로 온다.
+        // 홈페이지 메인이 '매출액' 행을 누적 실적으로 표시하므로 누적을 먼저, 3개월은 항목명으로 구분해 넣는다.
+        const quarterLabel = reprt === REPRT.Q1 ? "1분기" : reprt === REPRT.HALF ? "2분기" : "3분기";
+        const cumulative = toMillions(row.thstrm_add_amount);
+        const amounts: [string, string, number | null][] = !isIncome
+          ? [[account, `${quarterLabel} 말`, toMillions(row.thstrm_amount)]]
+          : reprt === REPRT.Q1
+            ? [[account, "1분기", toMillions(row.thstrm_amount)]]
+            : [
+                [account, `${quarterLabel} 누적`, cumulative],
+                [`${account}(3개월)`, `${quarterLabel} 3개월`, toMillions(row.thstrm_amount)],
+              ];
+        for (const [item, basis, millions] of amounts) {
+          if (millions === null) continue;
+          quarterRows.push([
+            String(quarterYear),
+            REPRT_NAME[reprt],
+            row.sj_nm || "",
+            row.fs_nm || "",
+            item,
+            String(millions),
+            "백만원",
+            `${quarterYear}년 ${basis} ${row.fs_nm || ""} 기준 ${account}은(는) ${millions.toLocaleString()}백만원입니다. (출처: DART ${quarterYear}년 ${REPRT_NAME[reprt]})`,
+          ]);
+        }
       }
       break; // 가장 최신 보고서 하나만 사용
     }
   }
-  if (quarterRows.length > 1) files.push({ name: `DART_${thisYear}년_최신분기실적`, data: quarterRows });
+  if (quarterRows.length > 1) files.push({ name: `DART_${quarterYear}년_최신분기실적`, data: quarterRows });
 
   // ── 3) 주요 재무지표 (수익성/안정성/성장성/활동성) ───────────────────────
   const idxRows: string[][] = [["연도", "지표분류", "지표명", "수치", "단위", "설명"]];
@@ -501,7 +517,7 @@ export async function fetchDartDataset(options?: { force?: boolean }): Promise<D
         String(y), "배당", label, String(val),
         `${y}년 ${label}은(는) ${val.toLocaleString()}입니다. (출처: DART 사업보고서 배당에 관한 사항)`,
       ]);
-      if (se.includes("주당") && se.includes("현금배당금") && (!stockKind || stockKind.includes("보통"))) {
+      if (se.includes("주당") && se.includes("현금배당금") && !/우선|없는/.test(stockKind)) {
         summary.dividendPerShare.push({ year: `${y}년`, value: val });
       }
     }
@@ -512,7 +528,12 @@ export async function fetchDartDataset(options?: { force?: boolean }): Promise<D
   const list = await listP;
   if (list?.list?.length) {
     const listRows: string[][] = [["접수일자", "보고서명", "제출인", "공시뷰어링크", "설명"]];
-    for (const row of list.list) {
+    // 임원 소유상황보고서가 한꺼번에 몰리면 실적·배당 공시가 밀려나므로 3건까지만 남긴다
+    let ownership = 0;
+    const picked = list.list
+      .filter((row: any) => !String(row.report_nm || "").includes("특정증권등소유상황") || ++ownership <= 3)
+      .slice(0, 30);
+    for (const row of picked) {
       const rcpNo = String(row.rcept_no || "");
       listRows.push([
         String(row.rcept_dt || ""),
