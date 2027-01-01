@@ -132,14 +132,13 @@ async function startServer() {
 
   // ── 채팅 (Gemini / Claude 공용 SSE 스트림) ───────────────────────────────
   app.post("/api/chat", async (req, res) => {
-    const { prompt, context, model, provider, isEnglishMode, strict } = req.body || {};
+    const { prompt, context, model, isEnglishMode, strict } = req.body || {};
     if (!prompt) return res.status(400).json({ error: "prompt is required" });
 
     const limit = checkRateLimit(req);
     if (!limit.allowed) return res.status(429).json({ error: limit.message });
 
     const chatReq: ChatRequest = {
-      provider: provider === "claude" ? "claude" : "gemini",
       // PRO 티어는 비용 문제로 비활성화 — 요청이 와도 FLASH로 처리
       tier: model === "lite" ? "lite" : "flash",
       prompt: String(prompt),

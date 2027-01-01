@@ -5,6 +5,7 @@ export interface ProviderAvailability {
   gemini: boolean;
   claude: boolean;
   dart: boolean;
+  active: Provider; // 서버가 답변에 쓰는 모델
 }
 
 export const fetchProviderAvailability = async (): Promise<ProviderAvailability> => {
@@ -14,14 +15,13 @@ export const fetchProviderAvailability = async (): Promise<ProviderAvailability>
     return await res.json();
   } catch {
     // 확인 불가 시 기존 동작(Gemini)만 노출
-    return { gemini: true, claude: false, dart: false };
+    return { gemini: true, claude: false, dart: false, active: 'gemini' };
   }
 };
 
 export const getAIResponse = async (
   prompt: string,
   context: string,
-  provider: Provider = 'gemini',
   model: ModelTier = 'flash',
   isEnglishMode: boolean = false,
   onChunk?: (text: string) => void,
@@ -41,7 +41,7 @@ export const getAIResponse = async (
           "Content-Type": "application/json",
           ...(adminToken ? { "x-admin-token": adminToken } : {}),
         },
-        body: JSON.stringify({ prompt, context, provider, model, isEnglishMode, strict }),
+        body: JSON.stringify({ prompt, context, model, isEnglishMode, strict }),
       });
 
       if (!response.ok) {
@@ -163,7 +163,7 @@ export function classifySources(groundingMetadata: any): { sources: ClassifiedSo
 /** 화면 표시용 모델명 */
 export const modelDisplayName = (provider: Provider, tier: ModelTier): string => {
   if (provider === 'claude') {
-    return tier === 'pro' ? 'Claude Opus 5' : tier === 'lite' ? 'Claude Haiku 4.5' : 'Claude Sonnet 5';
+    return 'Claude Haiku 5.5';
   }
   return tier === 'pro' ? 'Gemini 2.5 Pro' : tier === 'lite' ? 'Gemini 2.5 Flash Lite' : 'Gemini 2.5 Flash';
 };

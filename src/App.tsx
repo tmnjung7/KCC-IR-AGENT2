@@ -14,7 +14,6 @@ import {
   Globe,
   RefreshCw,
   Landmark,
-  Sparkles,
   Newspaper,
   Mail,
   CalendarDays
@@ -32,7 +31,7 @@ import {
   Tooltip as RechartsTooltip
 } from 'recharts';
 import { fetchAllCSVFromRepo, searchContext, fetchDartData, DartSummary, IRData } from './services/dataService';
-import { getAIResponse, fetchProviderAvailability, modelDisplayName, Provider, ModelTier, ProviderAvailability } from './services/llm';
+import { getAIResponse, fetchProviderAvailability, modelDisplayName, Provider, ModelTier } from './services/llm';
 import defaultFaqData from './data/faq.json';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -146,13 +145,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<ModelTier>('flash');
-  const [provider, setProvider] = useState<Provider>(() => {
-    try {
-      const saved = localStorage.getItem('kcc_llm_provider');
-      return saved === 'claude' ? 'claude' : 'gemini';
-    } catch { return 'gemini'; }
-  });
-  const [providerAvail, setProviderAvail] = useState<ProviderAvailability>({ gemini: true, claude: false, dart: false });
+  const [provider, setProvider] = useState<Provider>('gemini'); // 서버 설정(AI_PROVIDER)을 따라간다
   const [dartSummary, setDartSummary] = useState<DartSummary | null>(null);
   const [dartStatus, setDartStatus] = useState<'loading' | 'ok' | 'off'>('loading');
   const [dartError, setDartError] = useState<string | null>(null);
@@ -190,14 +183,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    try { localStorage.setItem('kcc_llm_provider', provider); } catch {}
-  }, [provider]);
-
-  useEffect(() => {
     fetchProviderAvailability().then(avail => {
-      setProviderAvail(avail);
-      // Claude 키가 없으면 Gemini로 강제
-      if (!avail.claude) setProvider('gemini');
+      setProvider(avail.active);
     });
   }, []);
 
@@ -419,7 +406,6 @@ export default function App() {
       const responseData = await getAIResponse(
         input,
         context,
-        provider,
         selectedModel,
         isEnglishMode,
         (chunk: string) => {
@@ -710,30 +696,6 @@ export default function App() {
                 대시보드
               </button>
             </div>
-
-            {providerAvail.claude && (
-              <div className="hidden md:flex items-center bg-zinc-100/80 p-1 rounded-full border border-black/5 shadow-inner">
-                <button
-                  onClick={() => setProvider('gemini')}
-                  className={cn(
-                    "px-3 py-1.5 rounded-full text-[11px] font-bold transition-all duration-300",
-                    provider === 'gemini' ? "bg-white text-[#1a73e8] shadow-sm" : "text-zinc-400 hover:text-zinc-600"
-                  )}
-                >
-                  Gemini
-                </button>
-                <button
-                  onClick={() => setProvider('claude')}
-                  className={cn(
-                    "flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-bold transition-all duration-300",
-                    provider === 'claude' ? "bg-[#CC7C5E] text-white shadow-sm" : "text-zinc-400 hover:text-zinc-600"
-                  )}
-                >
-                  <Sparkles size={11} />
-                  Claude
-                </button>
-              </div>
-            )}
 
             <div className="flex items-center bg-zinc-100/80 p-1 rounded-full border border-black/5 shadow-inner">
               <button
