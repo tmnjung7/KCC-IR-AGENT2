@@ -57,6 +57,8 @@ function build(files: DataFile[]): string {
   const credit = collect(records(files, (n) => n.startsWith('5.')), (r) => r['연도'], (r) => r['지표']);
   const sheet = collect(records(files, (n) => n.startsWith('3.')), (r) => `${r['연도']}${r['분기']}`, (r) => r['항목']);
   const total = collect(records(files, (n) => n.startsWith('1.')).filter((r) => r['사업부'] === '전사(공통)'), (r) => `${r['연도']}${r['분기']}`, (r) => r['상세항목']);
+  // 1번 파일의 분기 순이익은 중단영업 제외 값이 섞여 있어, 공시 순이익과 합이 맞는 연결손익계산서를 쓴다
+  const income = collect(records(files, (n) => n.startsWith('2.')).filter((r) => /^[1-4]분기\(순분기\)$/.test(r['분기'])), (r) => `${r['연도']}Q${r['분기'][0]}`, (r) => r['항목']);
   const quarterRows = records(files, (n) => /^DART_\d{4}년_최신분기/.test(n)).filter(consolidated);
   const dartQuarter = collect(quarterRows, (r) => {
     const q = r['보고서'].startsWith('1분기') ? 'Q1' : r['보고서'].startsWith('반기') ? 'Q2' : 'Q3';
@@ -99,7 +101,7 @@ function build(files: DataFile[]): string {
   const find = (c: Column, names: string[]) => names.map((n) => c[n]).find((v) => v !== undefined);
   const results = [
     ...years.filter((y) => dartYear[y]).map((y) => ({ label: `${y}년`, c: dartYear[y] })),
-    ...quarters.map((k) => ({ label: `${k.slice(0, 4)}년 ${k[5]}분기`, c: total[k] })),
+    ...quarters.map((k) => ({ label: `${k.slice(0, 4)}년 ${k[5]}분기`, c: { ...total[k], '당기순이익': income[k]?.['당기순손익'] ?? total[k]['당기순이익'] } })),
   ].map(({ label, c }) => {
     const sales = find(c, ['매출액', '영업수익', '수익(매출액)']), op = find(c, ['영업이익', '영업이익(손실)']);
     return { label, values: { '매출액': won(sales), '영업이익': won(op), '영업이익률': pct(ratio(op, sales)), '당기순이익': won(find(c, ['당기순이익', '당기순이익(손실)'])) } as Record<string, string> };
@@ -113,6 +115,6 @@ function build(files: DataFile[]): string {
     '### KCC 핵심 재무지표 (모든 질문에 항상 제공) ###',
     '연결 기준, 금액 단위는 백만원. DART 공시와 KCC IR 자료로 계산했다. 재무 상태나 위험을 다루는 답변에는 이 표의 최신 분기 값을 기준 시점과 함께 쓴다. 표에 있는 지표를 "데이터에 없다"거나 "확인이 어렵다"고 쓰지 않는다. "-"는 해당 시점에 집계하지 않은 값이다. 재무와 관계없는 질문이면 이 표를 언급하지 않는다.',
     table(columns.map((c) => c.label), balance),
-    ...(results.length ? ['분기 실적은 중단영업을 제외한 비교용 기준이라, 2025년 분기 합계는 연간 공시 수치와 조금 다르다.', table(results.map((r) => r.label), results.map((r) => r.values))] : []),
+    ...(results.length ? ['분기 매출과 영업이익은 중단영업을 제외한 비교용 기준이라 2025년 분기 합계가 연간 공시 수치와 조금 다르다. 당기순이익은 중단영업을 포함한 공시 기준이다.', table(results.map((r) => r.label), results.map((r) => r.values))] : []),
   ].join('\n\n');
 }
