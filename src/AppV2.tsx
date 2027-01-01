@@ -27,6 +27,7 @@ import {
   Tooltip as RechartsTooltip, LabelList
 } from 'recharts';
 import { fetchAllCSVFromRepo, searchContext, fetchDartData, DartSummary } from './services/dataService';
+import { fetchSiteContent, withSiteContext, SiteContent } from './services/siteContent';
 import {
   getAIResponse, ModelTier,
   classifySources, ClassifiedSource
@@ -182,6 +183,7 @@ export default function AppV2() {
   }, [isLoading]);
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [allFileData, setAllFileData] = useState<{ name: string, data: any[] }[]>([]);
+  const [siteContent, setSiteContent] = useState<SiteContent | null>(null);
   const [dartSummary, setDartSummary] = useState<DartSummary | null>(null);
   const [dartStatus, setDartStatus] = useState<'loading' | 'ok' | 'off'>('loading');
   const [disclosures, setDisclosures] = useState<Disclosure[]>([]);
@@ -210,6 +212,7 @@ export default function AppV2() {
   useEffect(() => {
     (async () => {
       setIsDataLoading(true);
+      fetchSiteContent().then(setSiteContent);
       const [dartResult, csvResult] = await Promise.allSettled([
         fetchDartData(),
         fetchAllCSVFromRepo('tmnjung7/KCC-IR-AGENT2'),
@@ -281,7 +284,7 @@ export default function AppV2() {
     isStreamingRef.current = true;
 
     try {
-      const context = searchContext(allFileData, question);
+      const context = withSiteContext(searchContext(allFileData, question), allFileData, siteContent, question);
       let chunkCount = 0;
       const responseData = await getAIResponse(
         question, context, tier, isEnglishMode,

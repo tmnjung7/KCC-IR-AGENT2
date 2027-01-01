@@ -1,0 +1,32 @@
+# 홈페이지(kccir.co.kr)에 올린 자료를 챗봇이 읽을 수 있게 매시간 가져온다.
+# 결과는 main 이 아니라 ir-data 브랜치에 저장하므로 병합할 것이 없고, 챗봇이 바로 읽는다.
+# 이미 홈페이지에 공개된 자료만 가져온다. 바로 반영하려면 Actions 탭 → 홈페이지 자료 연동 → Run workflow.
+name: 홈페이지 자료 연동
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+    paths: ['scripts/site-content/**', '.github/workflows/site-content.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site-content
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 도구 설치
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils poppler-data
+
+      - name: 자료 읽기와 저장
+        run: bash scripts/site-content/sync.sh
