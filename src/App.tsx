@@ -664,7 +664,7 @@ export default function App() {
               </div>
               <div className="hidden lg:flex items-center gap-1.5 mt-1">
                 <a
-                  href="https://kccworld.irpage.co.kr/"
+                  href="https://kccir.co.kr/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1 text-[10px] font-bold text-kcc-navy bg-kcc-navy/5 border border-kcc-navy/10 rounded-full px-2 py-0.5 hover:bg-kcc-navy hover:text-white transition-colors"
@@ -678,7 +678,7 @@ export default function App() {
                   <Mail size={10} /> IR 문의
                 </a>
                 <a
-                  href="https://kccworld.irpage.co.kr/ermt01/meeting"
+                  href="https://kccir.co.kr/ir#comm-meeting"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1 text-[10px] font-bold text-kcc-navy bg-kcc-navy/5 border border-kcc-navy/10 rounded-full px-2 py-0.5 hover:bg-kcc-navy hover:text-white transition-colors"
